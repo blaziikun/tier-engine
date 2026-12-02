@@ -21,7 +21,7 @@ It's TypeScript source, not a built library: an app installs a tagged version fr
 ## {0} Using it
 
 ```sh
-pnpm add github:blaziikun/tier-engine#v1.0.0
+pnpm add github:blaziikun/tier-engine#v1.1.0
 ```
 
 ```ts

@@ -1,6 +1,6 @@
 {
     "name": "tier-engine",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "The tier board behind Tierinator: a list model with its saved format, undo, storage, share links, backups, CSV and group ranking; a board to mount in any page; and exports as SVG or PNG. TypeScript source, compiled by the app that installs it. No runtime dependencies.",
     "license": "MIT",
     "type": "module",

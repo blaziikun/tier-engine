@@ -164,6 +164,62 @@ interface PointerState {
     marks: Marks;
     ghost: HTMLElement;
     marquee: HTMLElement;
+    /** A finger held still on a tile picks it up after HOLD_MS; moving first means scrolling. */
+    holdTimer: number;
+    /** What the last press on a tile was made with: a long touch press mustn't also open the tile. */
+    lastPointerType: string;
+}
+
+/** How long a finger rests on a tile before it's picked up. */
+const HOLD_MS = 280;
+/** How far a finger may drift during that time and still count as resting. */
+const HOLD_SLACK_PX = 8;
+const reducedMotion = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * What travels with the pointer: the dragged tile's own picture, at its own size, with a count
+ * when several are moving. (An item with no picture element travels as its name.)
+ */
+function fillGhost(board: Board, ghost: HTMLElement, ids: readonly ItemId[], itemWord: string): void {
+    const tile = board.tileById.get(ids[0]!);
+    const picture = tile?.querySelector<HTMLElement>('.pimg');
+    ghost.replaceChildren();
+    ghost.classList.toggle('pic', !!picture);
+    if (!tile || !picture) {
+        ghost.textContent = ids.length === 1 ? (tile?.getAttribute('aria-label') ?? '') : `${ids.length} ${itemWord}`;
+        return;
+    }
+    const box = picture.getBoundingClientRect();
+    const copy = picture.cloneNode(true) as HTMLElement;
+    copy.style.width = box.width + 'px';
+    copy.style.height = box.height + 'px';
+    ghost.style.setProperty('--tile-fit', board.list.tileFit);
+    ghost.append(copy);
+    if (ids.length > 1) {
+        const count = document.createElement('span');
+        count.className = 'board-ghost-count';
+        count.textContent = String(ids.length);
+        ghost.append(count);
+    }
+    ghost.dataset.w = String(box.width);
+    ghost.dataset.h = String(box.height);
+}
+
+/** The dropped tiles settle from where the ghost was into their places. */
+function settle(board: Board, ids: readonly ItemId[], from: DOMRect): void {
+    if (reducedMotion() || !from.width) return;
+    for (const id of ids.slice(0, 24)) {
+        const tile = board.tileById.get(id);
+        if (!tile || tile.style.display === 'none' || !tile.isConnected) continue;
+        const to = tile.getBoundingClientRect();
+        if (!to.width) continue;
+        const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+        const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+        tile.animate([{ transform: `translate(${dx}px, ${dy}px) scale(1.06)` }, { transform: 'none' }], {
+            duration: 140,
+            easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        });
+    }
 }
 
 /** Redraws the box, selects what's inside it, and scrolls when it's near an edge. */
@@ -215,6 +271,8 @@ export function setupPointer(board: Board): void {
         marks: { tile: null, area: null },
         ghost: overlay(options.ghost, 'board-ghost'),
         marquee: overlay(options.marquee, 'board-marquee'),
+        holdTimer: 0,
+        lastPointerType: '',
     };
     const active = () => options.active?.() ?? true;
     const listen = <K extends keyof WindowEventMap>(
@@ -251,6 +309,18 @@ export function setupPointer(board: Board): void {
             ids: [],
             target: null,
         };
+        state.lastPointerType = e.pointerType;
+        clearTimeout(state.holdTimer);
+        if (e.pointerType === 'touch') {
+            const drag = state.tileDrag;
+            state.holdTimer = window.setTimeout(() => {
+                if (state.tileDrag !== drag || drag.moving) return;
+                if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > HOLD_SLACK_PX) return;
+                pickUp(drag);
+                placeGhost(drag.x, drag.y);
+                navigator.vibrate?.(8);
+            }, HOLD_MS);
+        }
     });
     listen(
         document,
@@ -310,6 +380,35 @@ export function setupPointer(board: Board): void {
         if (!box.moved && !box.adding) board.handle.clearSelection(); // a plain click on empty space
     });
 
+    const pickUp = (drag: TileDrag): void => {
+        drag.moving = true;
+        board.dragging = true;
+        options.onDragStart?.();
+        drag.ids = board.list.selection.has(drag.id) ? board.handle.selectedInOrder() : [drag.id];
+        fillGhost(board, state.ghost, drag.ids, options.itemWord?.(drag.ids.length) ?? 'items');
+        drag.ids.forEach((id) => {
+            board.tileById.get(id)?.classList.add('dsrc');
+        });
+        state.ghost.style.display = 'block';
+        document.body.classList.add('dragging');
+    };
+    /** The picture sits under the pointer, a little raised; a name pill beside it. */
+    const placeGhost = (x: number, y: number): void => {
+        const ghost = state.ghost;
+        const picture = ghost.classList.contains('pic');
+        ghost.style.left = (picture ? x - Number(ghost.dataset.w) / 2 : x + 14) + 'px';
+        ghost.style.top = (picture ? y - Number(ghost.dataset.h) / 2 - 6 : y - 12) + 'px';
+    };
+    // while a finger is carrying a tile, the page mustn't scroll under it
+    listen(
+        document,
+        'touchmove',
+        (e) => {
+            if (state.tileDrag?.moving && state.tileDrag.pointerType === 'touch') e.preventDefault();
+        },
+        { passive: false },
+    );
+
     // moving a pressed tile
     listen(
         window,
@@ -320,24 +419,14 @@ export function setupPointer(board: Board): void {
             if (!drag.moving) {
                 if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < DRAG_START_PX) return;
                 if (drag.pointerType === 'touch') {
-                    state.tileDrag = null; // a finger moving = scrolling
+                    // a finger that moves before it has rested is scrolling
+                    clearTimeout(state.holdTimer);
+                    state.tileDrag = null;
                     return;
                 }
-                drag.moving = true;
-                board.dragging = true;
-                options.onDragStart?.();
-                drag.ids = board.list.selection.has(drag.id) ? board.handle.selectedInOrder() : [drag.id];
-                drag.ids.forEach((id) => {
-                    board.tileById.get(id)?.classList.add('dsrc');
-                });
-                const one = drag.ids.length === 1 ? board.tileById.get(drag.ids[0]!)?.getAttribute('aria-label') : null;
-                state.ghost.textContent = one ?? `${drag.ids.length} ${options.itemWord?.(drag.ids.length) ?? 'items'}`;
-                state.ghost.style.display = 'block';
-                document.body.classList.add('dragging');
+                pickUp(drag);
             }
-            const ghost = state.ghost.style;
-            ghost.left = e.clientX + 14 + 'px';
-            ghost.top = e.clientY - 12 + 'px';
+            placeGhost(e.clientX, e.clientY);
             drag.x = e.clientX;
             drag.y = e.clientY;
             autoScrollWhileDragging(board, state);
@@ -350,14 +439,18 @@ export function setupPointer(board: Board): void {
         if (!drag) return;
         state.tileDrag = null;
         board.dragging = false;
+        clearTimeout(state.holdTimer);
         if (!drag.moving) {
             board.handle.click({ id: drag.id, src: drag.src, shift: drag.shift, meta: drag.meta });
             return;
         }
+        const from = state.ghost.classList.contains('pic') ? state.ghost.getBoundingClientRect() : new DOMRect();
         endDragVisuals(board, state);
         drop(board, drag);
+        settle(board, drag.ids, from);
     });
     listen(window, 'pointercancel', () => {
+        clearTimeout(state.holdTimer);
         if (state.tileDrag?.moving) endDragVisuals(board, state);
         state.tileDrag = null;
         board.dragging = false;
@@ -368,6 +461,7 @@ export function setupPointer(board: Board): void {
         const tile = boardTile(board, e.target);
         if (!tile) return;
         e.preventDefault();
+        if (state.lastPointerType === 'touch') return; // a long press with a finger picks the tile up
         options.onTileOpen?.(Number(tile.dataset.id), tile);
     });
 }

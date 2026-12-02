@@ -50,7 +50,12 @@
     text-transform: var(--tt-label, none);
     line-height: 1.1;
     text-align: center;
-    overflow-wrap: anywhere;
+    /* between words where it can, inside a word only when one is longer than the label */
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: auto;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .tlbl-sub {
@@ -386,4 +391,70 @@ body.dragging * {
         border-radius: var(--r, 3px);
         background: color-mix(in srgb, var(--s1, #141416) 85%, transparent);
     }
+}
+
+/* a dragged picture: the tile's own picture under the pointer, a little raised */
+.board-ghost.pic,
+#dghost.pic {
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: var(--r, 3px);
+    box-shadow: none;
+    transform: scale(1.06) rotate(-1.5deg);
+    filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.55));
+}
+
+.board-ghost.pic .pimg,
+#dghost.pic .pimg {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--r, 3px);
+}
+
+.board-ghost.pic img,
+#dghost.pic img {
+    width: 100%;
+    height: 100%;
+    object-fit: var(--tile-fit, contain);
+    display: block;
+}
+
+.board-ghost-count {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    min-width: 22px;
+    padding: 2px 6px;
+    border-radius: 11px;
+    background: var(--accent, #ededee);
+    color: var(--on-accent, #111111);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+/* a finger resting on a tile picks it up: no text selection or system menu in the way */
+.pi {
+    -webkit-touch-callout: none;
+    user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .board-ghost.pic,
+    #dghost.pic {
+        transform: none;
+    }
+}
+
+.board-ghost.pic img.whole,
+#dghost.pic img.whole {
+    object-fit: contain;
+}
+
+.board-ghost.pic img.crop,
+#dghost.pic img.crop {
+    position: absolute;
+    object-fit: fill;
+    max-width: none;
 }

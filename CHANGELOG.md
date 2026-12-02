@@ -2,6 +2,14 @@
 
 Versions follow semver: anything exported from an entry point is the API. Breaking changes come first in each version.
 
+## 1.1.0 (2 Dec 2026)
+
+- **Drag:** the picture itself travels with the pointer, tilted a little, and settles into its place when dropped
+  (no settling with reduced motion). On a touch screen, holding a tile for a moment picks it up; a finger that moves
+  first still scrolls the page. A long press no longer opens the item's menu on touch, since it now means "pick up".
+- **Board:** `onTierOpen(tierId, anchor, justAdded)` says when the tier was added a moment ago, so an app can take it
+  away again if the edit is cancelled. Tier labels wrap between words, and only break a word that can't fit.
+
 ## 1.0.0 (22 Nov 2026)
 
 The tier board behind Tierinator, and nothing above it.

@@ -118,7 +118,7 @@ describe('moving and undo', () => {
         mount({ onTierOpen, palette: () => ['#123456'] });
         board.addTier();
         expect(list.tiers.map((tier) => tier.color)).toEqual(['#ff7f7f', '#ffbf7f', '#123456']);
-        expect(onTierOpen).toHaveBeenCalledWith(list.tiers[2]!.id, expect.anything());
+        expect(onTierOpen).toHaveBeenCalledWith(list.tiers[2]!.id, expect.anything(), true);
         board.moveTier('a', -1);
         expect(list.tiers.map((tier) => tier.id).slice(0, 2)).toEqual(['a', 's']);
         board.undo();

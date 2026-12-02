@@ -105,7 +105,8 @@ export interface BoardOptions {
     /** A tile asked to be opened: right-click, the Menu key or Shift+F10. */
     onTileOpen?: (id: ItemId, tile: HTMLElement) => void;
     /** A tier asked to be edited: its ✎, its label clicked with nothing selected, or a tier just added. */
-    onTierOpen?: (tierId: string, anchor: Element) => void;
+    /** A tier's label was clicked with nothing selected, or a tier was just added (`justAdded`). */
+    onTierOpen?: (tierId: string, anchor: Element, justAdded?: boolean) => void;
     /** Filtering ran: what it showed. */
     onFilter?: (result: FilterResult) => void;
     /** Every tile was put in place (after a move, a new list, a new pool order). */
@@ -706,7 +707,7 @@ function makeHandle(board: Board, ownPool: boolean): BoardHandle {
             const label = board.element.querySelector(`.trow[data-tid="${CSS.escape(tier.id)}"] .tlbl`);
             if (!label) return;
             if (at == null) label.closest('.trow')?.scrollIntoView({ block: 'nearest' });
-            options.onTierOpen?.(tier.id, label);
+            options.onTierOpen?.(tier.id, label, true);
         },
         focus: (id) => refocus(board, id),
         moveTier(tierId, direction) {
